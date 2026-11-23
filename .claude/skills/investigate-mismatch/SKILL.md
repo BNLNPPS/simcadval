@@ -112,8 +112,9 @@ one there.
     "next_steps": []}
    ```
    Parts are `name@id` (from the tools' output) or `name@*` for every
-   part of that name. If the result has `ok: false`, fix every listed error
-   and submit again. Then report the verdict and the path of
+   part of that name. It rejects a diagnosis that leaves any mismatch
+   family without a finding naming its parts. If the result has
+   `ok: false`, fix every listed error and submit again. Then report the verdict and the path of
    `diagnosis.md`.
 
 ## Rules

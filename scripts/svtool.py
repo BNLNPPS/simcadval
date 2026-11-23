@@ -897,6 +897,10 @@ def boundary_shifts(case, part=None, transition=None, min_mm=1e-7, max_mm=1.0, f
     if rms_t > 0.1 * scale:
         res_fit["hint"] = ("translation fit leaves a large residual: faces move by different amounts "
                            "(size change, rotation, or copies moved differently: try per_placement=true)")
+    if ok.sum() < 10:  # weaker models report D from 3 rays without rescanning (docs/agent-eval.md)
+        res_fit["few_boundaries"] = (f"D rests on {int(ok.sum())} boundaries: rescan aimed at the part "
+                                     "(part_info placements give bbox_centre_mm and bbox_half_mm), then "
+                                     "boundary_shifts on the rescan case, before reporting D")
     if per_placement:
         byp = {}
         for i, pa in enumerate(paths):
@@ -1011,6 +1015,43 @@ def read_calls(root):
     return calls
 
 
+FAMILY_VOLUMES = re.compile(r" in (.+) \(A\) / (.+) \(B\)$")
+GEOMETRIC = ("one_end_each", "only_in_a", "only_in_b")
+
+
+def uncovered_families(c, findings, warnings, listed=12):
+    """Errors for mismatch families that no finding accounts for.
+
+    The skill says every family needs an explanation, however small; weaker models still drop tiny
+    families (a 0.01 mm shift with 1e-6 of the mismatch) or name one of two mirrored parts, and the
+    share check cannot see that. A family counts as covered when a finding names one of its volumes.
+    Checked: the families mismatch_families lists by default, and every family with a geometric
+    boundary pattern however small (those are moved, missing or extra parts). docs/agent-eval.md.
+    """
+    named = {p.rsplit("@", 1)[0] for f in findings for p in (f.get("parts") or []) if isinstance(p, str)}
+    try:
+        fams = mismatch_families(c.root, limit=10 ** 6, examples=1)["families"]
+    except Exception as e:  # noqa: BLE001 - the check must not block a submission it cannot run
+        warnings.append(f"family coverage not checked: {e}")
+        return []
+    errors = []
+    for i, fm in enumerate(fams):
+        if i >= listed and fm["boundary_pattern"] not in GEOMETRIC:
+            continue
+        m = FAMILY_VOLUMES.search(fm["family"])
+        vols = set(m.groups()) - {"<world>", "<outside>", "<unmapped>"} if m else set()
+        if not vols or vols & named:
+            continue
+        ex = fm["examples"][0] if fm["examples"] else {}
+        hint = (" A one_end_each family is a moved boundary: a placement or size finding measured with "
+                "boundary_shifts." if fm["boundary_pattern"] == "one_end_each" else "")
+        errors.append(f"mismatch family not covered by any finding: '{fm['family']}' (boundary_pattern "
+                      f"{fm['boundary_pattern']}, share {fm['share']:.3g}, example evt {ex.get('evt')} "
+                      f"s_range_mm {ex.get('s_range_mm')}). Add it to a finding whose parts name "
+                      f"{' or '.join(sorted(vols))} (category unclear if its cause is open).{hint}")
+    return errors
+
+
 def validate_diagnosis(c, d):
     errors, warnings = [], []
     try:
@@ -1051,6 +1092,8 @@ def validate_diagnosis(c, d):
             warnings.append(f"{w}: material finding without materials.b or magnitude.material_b")
     if tot > 1.02:
         errors.append(f"findings: share_of_mismatch adds up to {tot:.3f} > 1")
+    if "no_difference" not in cats:
+        errors += uncovered_families(c, fs, warnings)
     dc = d.get("case")
     if isinstance(dc, str) and os.path.abspath(dc) != os.path.abspath(c.root):
         warnings.append(f"case {dc!r} differs from {rel(c.root)!r}; using the latter")
@@ -1109,7 +1152,8 @@ def render_md(c, d):
 
 @tool("submit_diagnosis",
       "Checks a diagnosis against schemas/diagnosis.schema.json and the case (evidence call ids exist in this "
-      "investigation's call log, parts exist, shares add up to at most 1), then writes "
+      "investigation's call log, parts exist, shares add up to at most 1, every mismatch family is covered "
+      "by a finding naming its parts, however small the family), then writes "
       "<case>/cmp/diagnosis.json and renders <case>/cmp/diagnosis.md. On errors nothing final is written "
       "(the draft goes to cmp/diagnosis.draft.json): fix them and submit again. Diagnosis fields: schema = "
       "'simcadval-diagnosis/1', case, verdict (one sentence), findings[] each with category (placement | "
