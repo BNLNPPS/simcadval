@@ -56,11 +56,64 @@ each call runs `svtool.py call`. It needs an Ollama server (default
 `investigation/agent_<model>.jsonl`. `--skill FILE` runs another version of
 the procedure.
 
+### A model behind an OpenAI-style API
+
+```
+scripts/ollama_agent.py --api openai --url https://HOST --model MODEL --case out/eval/NAME --answer shift10um
+```
+
+`--api openai` posts to `URL/v1/chat/completions`, which vLLM, LiteLLM and
+Ollama (`/v1`) all serve, so the same harness reaches a model hosted
+elsewhere. The key is sent as a bearer token and never logged. It is read
+from `$SIMCADVAL_API_KEY`, else from the first line of
+`~/.config/simcadval/api_key` (`--key-file` for another path); the harness
+refuses a key file that others can read. Keep the key out of the repo and
+out of `out/`.
+
+`--num-ctx` only bounds the history the harness keeps in this mode (the
+server sets the context), so raise it to the model's window.
+`--max-tokens` caps the output per turn, and `--think low|medium|high` is
+sent as `reasoning_effort`. If the certificate check fails because the
+system CA bundle is old or the server uses a site CA, point `SSL_CERT_FILE`
+at a bundle that has the root (for a public root, the current Mozilla set
+from https://curl.se/ca/cacert.pem).
+
+Checked on Ollama's `/v1` endpoint (tool calls, tool results and token
+counts round-trip) and with five scored runs on a hosted model, below.
+
 ## Runs
 
-Ollama 0.33.3, `--num-ctx 32768` throughout. Ollama here uses one GPU: a
+Ollama runs: Ollama 0.33.3, `--num-ctx 32768` throughout. Ollama here uses one GPU: a
 model loaded while another is still resident is pushed partly onto CPU, so
 unload the previous model (`keep_alive: 0`) before switching.
+
+### 2026-11-30: first runs through an OpenAI-style API
+
+Five runs of one model hosted by BNL's BRAIN inference service (LiteLLM in
+front), with `--api openai` on top of 26524fa, `--num-ctx 131072`, other
+settings default, one blind copy per run, one after another.
+
+| Harness, model | Code | Score /6 | Calls | Minutes | What happened |
+|---|---|---|---|---|---|
+| OpenAI API, nemotron-3-super-120b, 5 runs | 26524fa + `--api openai` | 5, 6, 5, 6, 6 | 10-16 (0-1 rescans) | 1.9-18.0 | every run found the navigation artifact and both moved modules; the two 5s measured D = (0, 0, 0.01) mm and wrote it only into the explanation, not into `magnitude.displacement_mm` |
+
+What the runs show beyond the score:
+
+- The two 5s were accepted with the warning "placement without
+  displacement_mm"; the number was in the text, so only the field was
+  missing.
+- `component1@5` has 2 shifted boundaries in the stored scan, and
+  `boundary_shifts` answers "need at least 3 shifted boundaries". One run
+  rescanned and measured it. Two rescanned and submitted without measuring
+  on the rescan. One wrote `displacement_mm: [0, 0, 0]` for it ("shift
+  < 0.01 mm"), which is wrong, and one put both modules in one finding
+  with the D of `component0@4`.
+- That wrong D still scored 6: `grade.py` checks the first placement
+  finding that has a D, not each of them.
+- The coverage check rejected two first submissions (one family missing
+  each); both runs added it and passed.
+- Minutes follow the server's response time more than the work: 10 calls
+  took 1.9 min, 16 calls took 18.
 
 ### 2026-11-23: rerun on a fresh clone, then the coverage check
 
