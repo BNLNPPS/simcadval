@@ -79,7 +79,7 @@ at a bundle that has the root (for a public root, the current Mozilla set
 from https://curl.se/ca/cacert.pem).
 
 Checked on Ollama's `/v1` endpoint (tool calls, tool results and token
-counts round-trip) and with one scored run on a hosted model, below.
+counts round-trip) and with five scored runs on a hosted model, below.
 
 ## Runs
 
@@ -87,19 +87,33 @@ Ollama runs: Ollama 0.33.3, `--num-ctx 32768` throughout. Ollama here uses one G
 model loaded while another is still resident is pushed partly onto CPU, so
 unload the previous model (`keep_alive: 0`) before switching.
 
-### 2026-11-30: first run through an OpenAI-style API
+### 2026-11-30: first runs through an OpenAI-style API
 
-One run, on a model hosted by BNL's BRAIN inference service (LiteLLM in
-front), with the working tree that added `--api openai` on top of 26524fa,
-`--num-ctx 131072`, other settings default.
+Five runs of one model hosted by BNL's BRAIN inference service (LiteLLM in
+front), with `--api openai` on top of 26524fa, `--num-ctx 131072`, other
+settings default, one blind copy per run, one after another.
 
 | Harness, model | Code | Score /6 | Calls | Minutes | What happened |
 |---|---|---|---|---|---|
-| OpenAI API, nemotron-3-super-120b | 26524fa + `--api openai` | 5 | 11 (1 rescan) | 4.8 | navigation artifact and both moved modules, accepted on the first submission; measured each module with `boundary_shifts` but left `displacement_mm` out of the findings, so no D to grade |
+| OpenAI API, nemotron-3-super-120b, 5 runs | 26524fa + `--api openai` | 5, 6, 5, 6, 6 | 10-16 (0-1 rescans) | 1.9-18.0 | every run found the navigation artifact and both moved modules; the two 5s measured D = (0, 0, 0.01) mm and wrote it only into the explanation, not into `magnitude.displacement_mm` |
 
-`submit_diagnosis` accepted that diagnosis with a warning (placement
-without `displacement_mm`). No tool errors and no retries; about 199k prompt
-and 17k output tokens. One run says nothing about run-to-run spread.
+What the runs show beyond the score:
+
+- The two 5s were accepted with the warning "placement without
+  displacement_mm"; the number was in the text, so only the field was
+  missing.
+- `component1@5` has 2 shifted boundaries in the stored scan, and
+  `boundary_shifts` answers "need at least 3 shifted boundaries". One run
+  rescanned and measured it. Two rescanned and submitted without measuring
+  on the rescan. One wrote `displacement_mm: [0, 0, 0]` for it ("shift
+  < 0.01 mm"), which is wrong, and one put both modules in one finding
+  with the D of `component0@4`.
+- That wrong D still scored 6: `grade.py` checks the first placement
+  finding that has a D, not each of them.
+- The coverage check rejected two first submissions (one family missing
+  each); both runs added it and passed.
+- Minutes follow the server's response time more than the work: 10 calls
+  took 1.9 min, 16 calls took 18.
 
 ### 2026-11-23: rerun on a fresh clone, then the coverage check
 
