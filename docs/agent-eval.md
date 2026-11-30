@@ -56,11 +56,50 @@ each call runs `svtool.py call`. It needs an Ollama server (default
 `investigation/agent_<model>.jsonl`. `--skill FILE` runs another version of
 the procedure.
 
+### A model behind an OpenAI-style API
+
+```
+scripts/ollama_agent.py --api openai --url https://HOST --model MODEL --case out/eval/NAME --answer shift10um
+```
+
+`--api openai` posts to `URL/v1/chat/completions`, which vLLM, LiteLLM and
+Ollama (`/v1`) all serve, so the same harness reaches a model hosted
+elsewhere. The key is sent as a bearer token and never logged. It is read
+from `$SIMCADVAL_API_KEY`, else from the first line of
+`~/.config/simcadval/api_key` (`--key-file` for another path); the harness
+refuses a key file that others can read. Keep the key out of the repo and
+out of `out/`.
+
+`--num-ctx` only bounds the history the harness keeps in this mode (the
+server sets the context), so raise it to the model's window.
+`--max-tokens` caps the output per turn, and `--think low|medium|high` is
+sent as `reasoning_effort`. If the certificate check fails because the
+system CA bundle is old or the server uses a site CA, point `SSL_CERT_FILE`
+at a bundle that has the root (for a public root, the current Mozilla set
+from https://curl.se/ca/cacert.pem).
+
+Checked on Ollama's `/v1` endpoint (tool calls, tool results and token
+counts round-trip) and with one scored run on a hosted model, below.
+
 ## Runs
 
-Ollama 0.33.3, `--num-ctx 32768` throughout. Ollama here uses one GPU: a
+Ollama runs: Ollama 0.33.3, `--num-ctx 32768` throughout. Ollama here uses one GPU: a
 model loaded while another is still resident is pushed partly onto CPU, so
 unload the previous model (`keep_alive: 0`) before switching.
+
+### 2026-11-30: first run through an OpenAI-style API
+
+One run, on a model hosted by BNL's BRAIN inference service (LiteLLM in
+front), with the working tree that added `--api openai` on top of 26524fa,
+`--num-ctx 131072`, other settings default.
+
+| Harness, model | Code | Score /6 | Calls | Minutes | What happened |
+|---|---|---|---|---|---|
+| OpenAI API, nemotron-3-super-120b | 26524fa + `--api openai` | 5 | 11 (1 rescan) | 4.8 | navigation artifact and both moved modules, accepted on the first submission; measured each module with `boundary_shifts` but left `displacement_mm` out of the findings, so no D to grade |
+
+`submit_diagnosis` accepted that diagnosis with a warning (placement
+without `displacement_mm`). No tool errors and no retries; about 199k prompt
+and 17k output tokens. One run says nothing about run-to-run spread.
 
 ### 2026-11-23: rerun on a fresh clone, then the coverage check
 
