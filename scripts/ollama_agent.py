@@ -56,7 +56,8 @@ def main():
     ap.add_argument("--url", default="http://127.0.0.1:11434")
     ap.add_argument("--num-ctx", type=int, default=32768)
     ap.add_argument("--max-turns", type=int, default=60)
-    ap.add_argument("--max-tool-chars", type=int, default=7000)
+    # 7000 cut the last of 8 families in mismatch_families (7.5k chars) on the MiniSiD eval case
+    ap.add_argument("--max-tool-chars", type=int, default=12000)
     ap.add_argument("--temperature", type=float, default=0.2)
     ap.add_argument("--think", default="true", help="true/false or low/medium/high (gpt-oss)")
     ap.add_argument("--wall-min", type=float, default=90)
