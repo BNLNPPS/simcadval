@@ -103,17 +103,25 @@ What the runs show beyond the score:
   displacement_mm"; the number was in the text, so only the field was
   missing.
 - `component1@5` has 2 shifted boundaries in the stored scan, and
-  `boundary_shifts` answers "need at least 3 shifted boundaries". One run
-  rescanned and measured it. Two rescanned and submitted without measuring
-  on the rescan. One wrote `displacement_mm: [0, 0, 0]` for it ("shift
-  < 0.01 mm"), which is wrong, and one put both modules in one finding
-  with the D of `component0@4`.
-- That wrong D still scored 6: `grade.py` checks the first placement
-  finding that has a D, not each of them.
-- The coverage check rejected two first submissions (one family missing
-  each); both runs added it and passed.
-- Minutes follow the server's response time more than the work: 10 calls
-  took 1.9 min, 16 calls took 18.
+  `boundary_shifts` answers "need at least 3 shifted boundaries". Two runs
+  rescanned and measured it on the rescan (10 and 4 boundaries, both
+  D = (0, 0, 0.01) mm); one of them is a 5, with the number only in the
+  text. One rescanned and submitted without measuring on the rescan,
+  calling the shift "consistent with zero". One wrote
+  `displacement_mm: [0, 0, 0]` for it ("shift < 0.01 mm"), which is wrong,
+  and one put both modules in one finding with the D of `component0@4`.
+- Those two still scored 6: `grade.py` checks the first placement finding
+  that has a D, not each of them.
+- Three first submissions were rejected, and each run fixed its diagnosis
+  and passed on the second. The coverage check rejected two (4 families
+  missing: both modules; 2 families missing: `component1@5`). The schema
+  check rejected one for a malformed part name (`slice4@`).
+- Minutes follow the local tools, not the model or the work. Wall time
+  minus time inside tool calls is 1.1 to 4.5 min per run. The three long
+  runs (18.0, 10.0, 7.9 min) each waited on one tool call
+  (`boundary_shifts` 536 s, `submit_diagnosis` 413 s, `mismatch_families`
+  312 s) that takes under 25 s in the other runs. The cause was not
+  checked; the machine is shared.
 
 ### 2026-11-23: rerun on a fresh clone, then the coverage check
 
